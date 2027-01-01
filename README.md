@@ -2,6 +2,8 @@
 
 ![The dock and top bar](screenshots/desktop.jpg)
 
+[Watch the 10 second demo](screenshots/winpertino_demo.mp4)
+
 A macOS-style dock and menu bar for Windows 11, in Rust. It replaces the taskbar without patching Explorer.
 
 ## Install
