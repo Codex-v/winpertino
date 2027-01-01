@@ -67,3 +67,7 @@ It uses a few undocumented Windows calls, so a Windows update can break parts of
 - `make_wallpaper.py`: regenerates `wallpaper.png`, which is no longer used
 
 Built for monitors at 100% scale.
+
+## License
+
+Made by [Codex-v](https://github.com/Codex-v) (Ved Shah). You may use, change and share it for free as long as you credit Codex-v. You may not sell it or present it as your own work. Full terms: [LICENSE](LICENSE).
