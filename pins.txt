@@ -1,0 +1,9 @@
+# Dock apps, left to right: target | window key
+# The key is the program's exe name; leave it out when the target is an exe.
+C:\Windows\explorer.exe
+C:\Program Files\Google\Chrome\Application\chrome.exe
+C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe
+shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App | windowsterminal.exe
+C:\Users\Ved\AppData\Local\Programs\Microsoft VS Code\Code.exe
+shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App | whatsapp.root.exe
+shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel
