@@ -1,12 +1,13 @@
 Winpertino License
 MIT License, with a credit condition, the "Commons Clause" (no resale) and no
-crawling or AI training by Anthropic
+AI crawling or training
 
 Copyright (c) 2027 Codex-v (Ved Shah)
 
 In short: you may use, change and share this code for free, as long as you
 credit Codex-v (Ved Shah). You may not sell it, and you may not present it as
-your own work. Anthropic may not crawl it or train AI on it. The full terms below are what counts.
+your own work. No AI company or bot may crawl it or train AI on it. The full
+terms below are what counts.
 
 --------------------------------------------------------------------------------
 1. MIT License
@@ -64,11 +65,25 @@ License: sections 1, 2 and 4 of this file
 Licensor: Codex-v (Ved Shah)
 
 --------------------------------------------------------------------------------
-4. No crawling or AI training by Anthropic
+4. No AI crawling or training
 
-No rights under this License are granted to Anthropic, PBC, its affiliates, or
-anyone acting on their behalf, to crawl, scrape or collect the Software by
-automated means (including with ClaudeBot or any other bot), or to use the
-Software, in whole or in part, to train, fine-tune, evaluate or otherwise
-develop artificial intelligence models, or to include it in a dataset for those
-purposes.
+No rights under this License are granted to any person, company or bot to:
+
+  a) crawl, scrape or collect the Software by automated means for use in
+     artificial intelligence (AI) products or datasets; or
+  b) use the Software, in whole or in part, to train, fine-tune, evaluate or
+     otherwise develop AI models, or include it in a dataset for those purposes.
+
+This applies to every AI company and chatbot, their affiliates, and anyone
+acting on their behalf, including but not limited to:
+
+  - OpenAI (ChatGPT, GPTBot, OAI-SearchBot, ChatGPT-User)
+  - Anthropic (Claude, ClaudeBot)
+  - Google (Gemini, Google-Extended)
+  - Microsoft and GitHub (Copilot)
+  - Meta (Meta AI, Meta-ExternalAgent)
+  - xAI (Grok)
+  - Perplexity (PerplexityBot)
+  - DeepSeek, Mistral AI, Cohere, Amazon (Amazonbot), Apple (Applebot-Extended)
+  - ByteDance (Bytespider)
+  - Common Crawl (CCBot)
