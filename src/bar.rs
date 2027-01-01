@@ -11,7 +11,7 @@ const ICON: f32 = 18.0;
 macro_rules! icon { ($n:literal) => { include_str!(concat!("../icons/", $n, ".svg")) } }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Act { Start, Cpu, Offline, Volume, Clock, Power, Arrow, Tray(isize, u32) }
+enum Act { Start, Cpu, Offline, Volume, Clock, Power, Arrow, Menu(usize), Tray(isize, u32) }
 
 pub struct Bar {
     pub hwnd: HWND,
@@ -21,6 +21,8 @@ pub struct Bar {
     hits: RefCell<Vec<(f32, f32, Act)>>,
     load: Cell<u32>,
     volume: Cell<Option<u32>>,
+    pub open: Cell<Option<usize>>, // the menu that is showing; 0 is the app's name
+    icon: RefCell<(String, Option<(u32, u32, Vec<u8>)>)>, // of the app in front, and which app that is
     _glass: Glass,
     _target: DesktopWindowTarget,
 }
@@ -35,7 +37,7 @@ impl Bar {
         text.SetSize(Vector2 { X: width, Y: H })?;
         root.Children()?.InsertAtTop(&text)?;
         Ok(Bar { hwnd, width, text, shown: Default::default(), hits: Default::default(),
-            load: Cell::new(0), volume: Cell::new(None), _glass: glass, _target: target })
+            load: Cell::new(0), volume: Cell::new(None), open: Cell::new(None), icon: Default::default(), _glass: glass, _target: target })
     }
 
     /// Once a second.
@@ -45,12 +47,16 @@ impl Bar {
     }
 
     /// Redraw, but only when something on the bar changed.
-    pub fn update(&self, g: &Gfx, app: &str, title: &str, tray: &Tray) -> Result<()> {
+    pub fn update(&self, g: &Gfx, app: &str, target: &str, title: &str, menus: &[String], tray: &Tray) -> Result<()> {
         let (vol, offline) = (self.volume.get(), net::offline());
         let speaker = match vol { None | Some(0) => icon!("vol_mute"), Some(1..=50) => icon!("vol_mid"), _ => icon!("vol_high") };
         let now = vec![app.to_string(), title.to_string(), format!("{}%", self.load.get()), speaker.to_string(),
-            vol.map_or("\u{2013}".into(), |v| format!("{v}%")), sys::clock(), tray.revision.get().to_string(), offline.to_string()];
+            vol.map_or("\u{2013}".into(), |v| format!("{v}%")), sys::clock(), tray.revision.get().to_string(), offline.to_string(), menus.join("\n"), format!("{:?}", self.open.get()), target.to_string()];
         if *self.shown.borrow() == now { return Ok(()); }
+        if self.icon.borrow().0 != target {
+            self.icon.replace((target.into(), if target.is_empty() { None } else { icon_pixels(target).ok() }));
+        }
+        let face = self.icon.borrow();
         let mut hits = vec![];
         let brush = g.draw(self.width, H, |dc| unsafe {
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); // ClearType fringes on glass
@@ -102,7 +108,24 @@ impl Bar {
             Gfx::svg(dc, icon!("mark"), 14.0, iy, ICON)?;
             hits.push((0.0, 14.0 + ICON + 8.0, Act::Start));
             let mut lx = 14.0 + ICON + 14.0;
-            lx += put(&now[0], UI, 13.0, true, 260.0, lx, false, &white)? + 14.0;
+            let mut from = lx - 9.0; // the icon and the name open the same menu
+            if let Some((w, h, bits)) = &face.1 {
+                Gfx::bitmap(dc, *w, *h, bits, lx, iy, ICON)?;
+                lx += ICON + 6.0;
+            }
+            // ponytail: titles that don't fit are left out; add a "more" menu if a screen is ever that narrow
+            for (n, s) in std::iter::once(app).chain(menus.iter().map(String::as_str)).enumerate() {
+                let w = g.text(s, UI, 13.0, n == 0, 260.0)?.1.ceil();
+                if n > 0 && lx + w > limit { break; }
+                if self.open.get() == Some(n) {
+                    let rect = D2D_RECT_F { left: from, top: 3.0, right: lx + w + 9.0, bottom: H - 3.0 };
+                    dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect, radiusX: 5.0, radiusY: 5.0 }, &ink(0.2)?);
+                }
+                put(s, UI, 13.0, n == 0, 260.0, lx, false, &white)?;
+                if !menus.is_empty() { hits.push((from, lx + w + 9.0, Act::Menu(n))); }
+                lx += w + 18.0;
+                from = lx - 9.0;
+            }
             if now[1] != now[0] { put(&now[1], UI, 13.0, false, (limit - lx).clamp(1.0, 620.0), lx, false, &soft)?; }
             Ok(())
         })?;
@@ -116,6 +139,10 @@ impl Bar {
         self.hits.borrow().iter().find(|h| x >= h.0 && x < h.1).map(|h| h.2)
     }
 
+    /// The menu title under the cursor, and where one starts.
+    pub fn title_at(&self, x: f32) -> Option<usize> { match self.at(x) { Some(Act::Menu(n)) => Some(n), _ => None } }
+    pub fn title_x(&self, n: usize) -> f32 { self.hits.borrow().iter().find(|h| h.2 == Act::Menu(n)).map_or(0.0, |h| h.0) }
+
     /// What is under the cursor, in words, and the middle of it.
     pub fn describe(&self, x: f32, tray: &Tray) -> Option<(String, f32)> {
         let (a, b, act) = *self.hits.borrow().iter().find(|h| x >= h.0 && x < h.1)?;
@@ -128,6 +155,7 @@ impl Bar {
             Act::Power => "Power".into(),
             Act::Arrow => "Hidden icons, right-click to choose".into(),
             Act::Tray(owner, id) => tray.tip(owner, id)?,
+            Act::Menu(_) => return None,
         };
         Some((text, (a + b) / 2.0))
     }
@@ -185,10 +213,10 @@ mod tests {
             bar.tick(7, Some(40));
             let warned = || bar.hits.borrow().iter().find(|h| h.2 == Act::Offline).map(|h| (h.0 + h.1) / 2.0);
             net::pretend(false);
-            bar.update(&g, "Test", "", &tray).unwrap();
+            bar.update(&g, "Test", "", "", &[], &tray).unwrap();
             assert_eq!(warned(), None);
             net::pretend(true);
-            bar.update(&g, "Test", "", &tray).unwrap();
+            bar.update(&g, "Test", "", "", &[], &tray).unwrap();
             let x = warned().unwrap();
             assert_eq!(bar.describe(x, &tray).unwrap(), ("No internet connection".into(), x));
             let (t, mut m) = (std::time::Instant::now(), MSG::default());
@@ -197,7 +225,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             net::pretend(false);
-            bar.update(&g, "Test", "", &tray).unwrap();
+            bar.update(&g, "Test", "", "", &[], &tray).unwrap();
             assert_eq!(warned(), None);
         }
     }

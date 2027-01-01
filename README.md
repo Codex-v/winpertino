@@ -1,11 +1,30 @@
-# desktop_custom
+# Winpertino
+
+![The dock and top bar](screenshots/desktop.jpg)
 
 A macOS-style dock and menu bar for Windows 11, in Rust. It replaces the taskbar without patching Explorer.
 
+## Install
+
+Needs Windows 11 and [Rust](https://rustup.rs) with the MSVC build tools.
+
+```powershell
+git clone https://github.com/Codex-v/winpertino
+cd winpertino
+cargo build --release
+powershell -ExecutionPolicy Bypass -File apply.ps1
+```
+
+`apply.ps1` saves your settings to `backup\` first, then hides the taskbar, turns transparency on, widens the desktop icon spacing and starts the dock at login. `undo.ps1` puts it all back. The dock starts with File Explorer only: open an app, right-click its icon and choose Keep in Dock.
+
+It uses a few undocumented Windows calls, so a Windows update can break parts of it. Developed and used on one Windows 11 PC so far.
+
+## Use
+
 | Do this | How |
 |---|---|
-| Turn it on | `powershell -ExecutionPolicy Bypass -File D:\desktop_custom\apply.ps1` |
-| Go back to the old desktop | `powershell -ExecutionPolicy Bypass -File D:\desktop_custom\undo.ps1` |
+| Turn it on | `powershell -ExecutionPolicy Bypass -File apply.ps1` |
+| Go back to the old desktop | `powershell -ExecutionPolicy Bypass -File undo.ps1` |
 | Change the dock's apps | Right-click an icon > Keep in Dock, Remove, Move Left or Move Right |
 | Get the old taskbar back for a moment | Right-click the dock > Show Windows Taskbar |
 | Rebuild after code changes | `cargo test && cargo build --release`, then `apply.ps1` |
@@ -19,6 +38,8 @@ A macOS-style dock and menu bar for Windows 11, in Rust. It replaces the taskbar
 
 **Several monitors:** each has its own top bar. Touch the bottom edge of a screen to bring the dock to it.
 
+**App menus:** the top bar shows the front app's icon, name and menus. An app with an ordinary Windows menu (Notepad++, for example) has it moved out of its window; click the app's name > Keep Menu in Window to leave it there (saved in `menus_in_window.txt`). Other apps get menus that press their own shortcuts; the lists are at the top of `src/menu.rs`. Apps running as administrator keep their own menu. Every menu goes back into its window when the dock quits.
+
 **Top bar:** the mark on the left opens Start, CPU opens Task Manager, volume opens Control Center (scroll to change it), the clock opens notifications. A globe with a warning appears only while there is no internet; click it for network settings.
 
 **Control Center:** click a tile to turn Wi-Fi or Bluetooth on or off, right-click it for its settings page, and drag the sliders for volume and monitor brightness (shown if the monitor supports it). Windows has no app switch for the small tiles, so they open the matching settings page or Windows shortcut. Click elsewhere or press Esc to close.
@@ -31,6 +52,7 @@ A macOS-style dock and menu bar for Windows 11, in Rust. It replaces the taskbar
 
 - `src/layout.rs`: magnification and bounce maths; icon size and spacing constants
 - `src/dock.rs`, `src/bar.rs`: the two windows
+- `src/menu.rs`: the front app's menus
 - `src/preview.rs`, `src/tip.rs`: window previews and top bar labels
 - `src/switcher.rs`: Alt+Tab, Alt+` and the keyboard menu
 - `src/fx.rs`: window animation, on its own thread
@@ -42,6 +64,6 @@ A macOS-style dock and menu bar for Windows 11, in Rust. It replaces the taskbar
 - `src/sys.rs`: Windows calls
 - `src/main.rs`: message loop, and the supervisor that restores the taskbar after a crash
 - `icons/`: top bar icons (18x18 SVG, built into the exe)
-- `make_wallpaper.py`: regenerates `wallpaper.png`
+- `make_wallpaper.py`: regenerates `wallpaper.png`, which is no longer used
 
 Built for monitors at 100% scale.

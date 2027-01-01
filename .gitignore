@@ -1,3 +1,7 @@
 /target
 /backup
 /desktop_custom.exe
+/pins.txt
+/tray_hidden.txt
+/menus_in_window.txt
+/screenshots/*.png

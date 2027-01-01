@@ -6,6 +6,7 @@ mod drop;
 mod fx;
 mod gfx;
 mod layout;
+mod menu;
 mod net;
 mod panel;
 mod preview;
@@ -29,6 +30,7 @@ use windows::{Win32::{Foundation::*, Graphics::DirectComposition::DCompositionWa
 const TICK: usize = 1; // clock, CPU, volume
 const SOON: usize = 2; // window list changed
 const HOVER: usize = 3; // watch for the cursor leaving
+const MENU: usize = 4; // a menu is open: has the cursor moved on to the next title?
 const RESTART: i32 = 75; // exit code asking the supervisor for a fresh start
 const DOCK: PCWSTR = w!("desktop_custom_dock");
 const BAR: PCWSTR = w!("desktop_custom_bar");
@@ -37,7 +39,7 @@ const EDGE: PCWSTR = w!("desktop_custom_edge");
 /// One monitor: its own bar, and a sliver along the bottom that calls the dock over.
 struct Screen { rect: RECT, bar: Bar, edge: HWND, full: Cell<bool> }
 
-struct App { g: Gfx, dock: Dock, screens: Vec<Screen>, dock_on: Cell<usize>, tray: Tray, panel: Panel, tip: Tip, preview: Preview, switcher: Switcher, rested: Cell<(Option<usize>, Option<Instant>)>, shell_hook: u32, cpu: sys::Cpu, moves: Cell<(isize, HWINEVENTHOOK)>, big: Cell<bool>, stand_in: HWND, pending: Cell<bool>, windows_taskbar: Cell<bool>, app: Cell<(isize, String)>, created: u32 }
+struct App { g: Gfx, dock: Dock, screens: Vec<Screen>, dock_on: Cell<usize>, tray: Tray, panel: Panel, tip: Tip, preview: Preview, switcher: Switcher, menus: menu::Menus, next: Cell<Option<usize>>, menu_closed: Cell<Option<(usize, Instant)>>, rested: Cell<(Option<usize>, Option<Instant>)>, shell_hook: u32, cpu: sys::Cpu, moves: Cell<(isize, HWINEVENTHOOK)>, big: Cell<bool>, stand_in: HWND, pending: Cell<bool>, windows_taskbar: Cell<bool>, app: Cell<(isize, String, String)>, created: u32 }
 thread_local!(static APP: OnceCell<App> = const { OnceCell::new() });
 
 fn home() -> PathBuf {
@@ -67,6 +69,7 @@ impl App {
         unsafe { let _ = DestroyWindow(self.stand_in); } // or it would catch the next request instead of Explorer
         for s in &self.screens { sys::unreserve(s.bar.hwnd); }
         sys::taskbar(true);
+        menu::restore_all();
         unsafe { let _ = TerminateProcess(GetCurrentProcess(), code as u32); } // a normal exit can crash releasing COM objects
         exit(code)
     }
@@ -97,16 +100,37 @@ impl App {
         let fg = unsafe { GetForegroundWindow() };
         self.dock.seen(fg);
         self.watch(fg);
-        let (mut seen, mut name) = self.app.take();
+        let (mut seen, mut name, mut target) = self.app.take();
+        let fg = match unsafe { GetAncestor(fg, GA_ROOTOWNER) } { o if o.is_invalid() => fg, o => o }; // a dialog belongs to its app
         if fg != self.dock.hwnd && !self.screens.iter().any(|s| s.bar.hwnd == fg) && fg != self.panel.hwnd && seen != fg.0 as isize {
             let found = sys::windows().into_iter().find(|w| w.hwnd == fg);
             // A window still starting up isn't recognised yet, so only remember a definite answer.
             seen = if found.is_some() || sys::is_desktop(fg) { fg.0 as isize } else { 0 };
-            name = found.map_or("Desktop".into(), |w| sys::app_name(&w.target));
+            (name, target) = found.map_or(("Desktop".into(), String::new()), |w| (sys::app_name(&w.target), w.target));
         }
-        let title = if name == "Desktop" { String::new() } else { sys::text_of(HWND(seen as _)) };
-        for s in self.screens.iter().filter(|s| !s.full.get()) { self.check(s.bar.update(&self.g, &name, &title, &self.tray)); }
-        self.app.set((seen, name));
+        let desktop = name == "Desktop";
+        let menus = self.menus.look(if desktop { HWND::default() } else { HWND(seen as _) }, &name, &target);
+        let title = if desktop || !menus.is_empty() { String::new() } else { sys::text_of(HWND(seen as _)) };
+        for s in self.screens.iter().filter(|s| !s.full.get()) { self.check(s.bar.update(&self.g, &name, &target, &title, &menus, &self.tray)); }
+        self.app.set((seen, name, target));
+    }
+
+    /// Open a menu from the bar; sliding along to another title opens that one instead.
+    fn bar_menu(&self, s: &Screen, n: usize) {
+        if s.bar.open.get().is_some() || self.menu_closed.take().is_some_and(|(was, t)| was == n && t.elapsed() < Duration::from_millis(400)) { return; } // the click that closed it
+        self.tip.hide();
+        let mut go = Some(n);
+        unsafe { SetTimer(Some(s.bar.hwnd), MENU, 30, None); }
+        while let Some(n) = go {
+            s.bar.open.set(Some(n));
+            self.sync();
+            self.next.set(None);
+            self.menus.open(n, s.bar.hwnd, POINT { x: s.rect.left + s.bar.title_x(n) as i32, y: s.rect.top + bar::H as i32 });
+            go = self.next.take();
+            self.menu_closed.set(Some((n, Instant::now())));
+        }
+        unsafe { let _ = KillTimer(Some(s.bar.hwnd), MENU); }
+        s.bar.open.set(None);
     }
 
     /// Follow size changes of the front app only; listening to every window would be far too noisy.
@@ -236,12 +260,20 @@ impl App {
                 let (load, volume) = (self.cpu.sample(), sys::volume());
                 for s in &self.screens { s.bar.tick(load, volume); } self.tray.prune(); self.tray.raise(); self.check(self.panel.tick(&self.g)); self.sync(); }
             WM_TIMER if w.0 == SOON => { unsafe { let _ = KillTimer(Some(hwnd), SOON); } self.pending.set(false); self.refresh(); }
+            WM_TIMER if w.0 == MENU => if let Some(s) = screen {
+                let p = sys::cursor();
+                let over = (p.y >= s.rect.top && p.y < s.rect.top + bar::H as i32).then(|| s.bar.title_at((p.x - s.rect.left) as f32)).flatten();
+                if over.is_some() && over != s.bar.open.get() && self.next.get().is_none() {
+                    self.next.set(over);
+                    unsafe { let _ = EndMenu(); }
+                }
+            },
             WM_TIMER if w.0 == HOVER => self.track(None),
             WM_MOUSEMOVE if on_dock => { self.dock.dragging.set(false); self.track(Some((x, y))); } // no mouse messages during a drag, so it is over
             WM_LBUTTONUP if on_dock => if { self.close_preview(); self.dock.click(false) } { self.dock_menu(true); },
             WM_MBUTTONUP if on_dock => { self.dock.click(true); }
             WM_RBUTTONUP if on_dock => { self.close_preview(); self.dock_menu(false); }
-            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP => { self.tip.hide(); if let Some(s) = screen { s.bar.mouse(x, msg, &self.tray); } self.sync(); }
+            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP => { self.tip.hide(); if let Some(s) = screen { match s.bar.title_at(x) { Some(n) if msg == WM_LBUTTONUP => self.bar_menu(s, n), _ => s.bar.mouse(x, msg, &self.tray) } } self.sync(); }
             WM_TRAY => self.sync(),
             bar::WM_PANEL => if let Some(s) = screen { self.check(self.panel.toggle(&self.g, s.rect)); },
             WM_MOUSEWHEEL => if let Some(s) = screen {
@@ -364,7 +396,7 @@ fn run() -> Result<()> {
         SetWindowLongPtrW(tw, GWL_EXSTYLE, GetWindowLongPtrW(tw, GWL_EXSTYLE) | WS_EX_TRANSPARENT.0 as isize);
         let vw = window(w!("desktop_custom_preview"), 0, 0, 10, 10)?;
         let sw = window(w!("desktop_custom_switcher"), 0, 0, 10, 10)?;
-        let app = App { switcher: Switcher::new(&g, sw)?, preview: Preview::new(&g, vw)?, rested: Cell::new((None, None)), tip: Tip::new(&g, tw)?, shell_hook: RegisterWindowMessageW(w!("SHELLHOOK")), cpu: Default::default(), moves: Default::default(), big: Cell::new(false), panel: Panel::new(&g, ph)?, tray: Tray::new(stand_in, bh, home().join("tray_hidden.txt")), stand_in, dock: Dock::new(&g, dh, width as f32, &pins())?, screens, dock_on: Cell::new(0), g, pending: Cell::new(false),
+        let app = App { menus: menu::Menus::new(home().join("menus_in_window.txt")), next: Cell::new(None), menu_closed: Cell::new(None), switcher: Switcher::new(&g, sw)?, preview: Preview::new(&g, vw)?, rested: Cell::new((None, None)), tip: Tip::new(&g, tw)?, shell_hook: RegisterWindowMessageW(w!("SHELLHOOK")), cpu: Default::default(), moves: Default::default(), big: Cell::new(false), panel: Panel::new(&g, ph)?, tray: Tray::new(stand_in, bh, home().join("tray_hidden.txt")), stand_in, dock: Dock::new(&g, dh, width as f32, &pins())?, screens, dock_on: Cell::new(0), g, pending: Cell::new(false),
             windows_taskbar: Cell::new(false), app: Default::default(), created: RegisterWindowMessageW(w!("TaskbarCreated")) };
         APP.with(|a| { let _ = a.set(app); });
         APP.with(|a| {
@@ -433,7 +465,7 @@ fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--run") => run(),
         Some("--quit") => unsafe {
-            if let Ok(h) = FindWindowW(DOCK, None) { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0))?; }
+            if let Ok(h) = FindWindowW(DOCK, None) { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0))?; } else { menu::restore_all(); }
             Ok(())
         },
         _ => supervise(),

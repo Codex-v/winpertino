@@ -36,3 +36,17 @@ function Stop-Dock {
   for ($i = 0; $i -lt 50; $i++) { if (-not (Get-Process desktop_custom -ErrorAction SilentlyContinue)) { return }; Start-Sleep -Milliseconds 100 }
   Get-Process desktop_custom -ErrorAction SilentlyContinue | Stop-Process -Force
 }
+# What apply.ps1 is about to change, for undo.ps1 to put back.
+function Save-Settings($to) {
+  $m = Get-ItemProperty $Metrics
+  $explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer'
+  $s = [ordered]@{
+    EnableTransparency = (Get-ItemProperty $Themes).EnableTransparency
+    HideIcons = [int](Get-ItemProperty "$explorer\Advanced").HideIcons
+    TaskbarAutoHide = (Get-ItemProperty "$explorer\StuckRects3").Settings[8] -band 1
+    IconSpacing = $m.IconSpacing
+    IconVerticalSpacing = $m.IconVerticalSpacing
+  }
+  New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+  $s | ConvertTo-Json | Set-Content $to -Encoding utf8
+}

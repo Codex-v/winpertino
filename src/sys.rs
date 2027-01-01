@@ -301,6 +301,15 @@ pub fn clock() -> String {
     format!("{day} {} {mon}  {:02}:{:02}", t.wDay, t.wHour, t.wMinute)
 }
 
+/// False for an administrator's window: Windows drops keys and messages we send there.
+pub fn reachable(h: HWND) -> bool {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        OpenProcess(PROCESS_VM_READ, false, pid).map(|p| { let _ = CloseHandle(p); }).is_ok()
+    }
+}
+
 /// Press Win together with other keys: none opens Start, N notifications, K cast, P project.
 pub fn win_key(from: HWND, keys: &[u16]) {
     let ev = |vk: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
@@ -310,12 +319,7 @@ pub fn win_key(from: HWND, keys: &[u16]) {
     v.extend(all().collect::<Vec<_>>().into_iter().rev().map(|k| ev(*k, true)));
     unsafe {
         // Windows drops our key presses while an admin window has focus, so take focus first in that case only.
-        let mut pid = 0;
-        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
-        match OpenProcess(PROCESS_VM_READ, false, pid) {
-            Ok(p) => { let _ = CloseHandle(p); }
-            Err(_) => { let _ = SetForegroundWindow(from); }
-        }
+        if !reachable(GetForegroundWindow()) { let _ = SetForegroundWindow(from); }
         SendInput(&v, size_of::<INPUT>() as i32);
     }
 }

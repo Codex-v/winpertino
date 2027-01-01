@@ -9,10 +9,12 @@ if ($b.IconSpacing) { [Desk]::Spacing([int]$b.IconSpacing / -15, [int]$b.IconVer
 Remove-ItemProperty $RunKey desktop_custom -ErrorAction SilentlyContinue
 Set-ItemProperty $Themes EnableTransparency $b.EnableTransparency
 [Desk]::ThemeChanged()
-Set-ItemProperty 'HKCU:\Control Panel\Desktop' WallpaperStyle $b.WallpaperStyle
-Set-ItemProperty 'HKCU:\Control Panel\Desktop' TileWallpaper $b.TileWallpaper
-$w = if ($b.WallPaper -and (Test-Path -LiteralPath $b.WallPaper)) { $b.WallPaper } else { $b.WallpaperCopy }
-[Desk]::Wallpaper([string]$w)
+if ($b.WallPaper) { # only backups from when this changed the wallpaper
+  Set-ItemProperty 'HKCU:\Control Panel\Desktop' WallpaperStyle $b.WallpaperStyle
+  Set-ItemProperty 'HKCU:\Control Panel\Desktop' TileWallpaper $b.TileWallpaper
+  $w = if ($b.WallPaper -and (Test-Path -LiteralPath $b.WallPaper)) { $b.WallPaper } else { $b.WallpaperCopy }
+  [Desk]::Wallpaper([string]$w)
+}
 foreach ($d in $b.DesktopWallpapers) {
   if (-not (Test-Path "$Desktops\$($d.Id)")) { continue } # that desktop was closed since
   if ($null -eq $d.Wallpaper) { Remove-ItemProperty "$Desktops\$($d.Id)" Wallpaper -ErrorAction SilentlyContinue } else { Set-ItemProperty "$Desktops\$($d.Id)" Wallpaper $d.Wallpaper }

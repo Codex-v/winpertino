@@ -296,7 +296,7 @@ mod tests {
             let pins = [("C:\\Windows\\explorer.exe", "explorer.exe"), (echo.as_str(), "echo.exe"), ("C:\\Windows\\System32\\cmd.exe", "cmd.exe")].map(|(t, k)| (t.to_string(), k.to_string()));
             let dh = make(w!("dc_test_dock"), rects[0].left, rects[0].bottom - dock::H as i32, 880, dock::H as i32);
             let stand_in = make(w!("dc_test_stand_in"), 0, 0, 0, 0);
-            let app = App { switcher: crate::Switcher::new(&g, make(w!("dc_test_switcher"), 0, 0, 10, 10)).unwrap(), preview: Preview::new(&g, make(w!("dc_test_preview"), 0, 0, 10, 10)).unwrap(), rested: Cell::new((None, None)), tip: Tip::new(&g, make(w!("dc_test_tip"), 0, 0, 10, 10)).unwrap(), shell_hook: 1,
+            let app = App { menus: crate::menu::Menus::new("no such file".into()), next: Cell::new(None), menu_closed: Cell::new(None), switcher: crate::Switcher::new(&g, make(w!("dc_test_switcher"), 0, 0, 10, 10)).unwrap(), preview: Preview::new(&g, make(w!("dc_test_preview"), 0, 0, 10, 10)).unwrap(), rested: Cell::new((None, None)), tip: Tip::new(&g, make(w!("dc_test_tip"), 0, 0, 10, 10)).unwrap(), shell_hook: 1,
                 cpu: Default::default(), moves: Default::default(), big: Cell::new(false), panel: Panel::new(&g, make(w!("dc_test_panel"), 0, 0, panel::W as i32, 300)).unwrap(), tray: Tray::new(stand_in, stand_in, "no such file".into()), stand_in,
                 dock: Dock::new(&g, dh, 880.0, &pins).unwrap(), screens, dock_on: Cell::new(0), g, pending: Cell::new(false), windows_taskbar: Cell::new(false), app: Default::default(), created: 1 };
             APP.with(|a| { let _ = a.set(app); });

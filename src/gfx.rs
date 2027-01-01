@@ -186,7 +186,7 @@ impl Glass {
 }
 
 /// 256px premultiplied BGRA icon for a file, shortcut or shell:AppsFolder item.
-fn icon_pixels(path: &str) -> Result<(u32, u32, Vec<u8>)> {
+pub fn icon_pixels(path: &str) -> Result<(u32, u32, Vec<u8>)> {
     unsafe {
         let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
         let bmp = item.GetImage(SIZE { cx: 256, cy: 256 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)?;
