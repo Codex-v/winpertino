@@ -70,4 +70,4 @@ Built for monitors at 100% scale.
 
 ## License
 
-Made by [Codex-v](https://github.com/Codex-v) (Ved Shah). You may use, change and share it for free as long as you credit Codex-v. You may not sell it or present it as your own work. Full terms: [LICENSE](LICENSE).
+Made by [Codex-v](https://github.com/Codex-v) (Ved Shah). You may use, change and share it for free as long as you credit Codex-v. You may not sell it or present it as your own work. Anthropic may not crawl it or use it to train AI. Full terms: [LICENSE](LICENSE).
